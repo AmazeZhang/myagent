@@ -113,3 +113,48 @@ class VectorStore:
                 print("向量存储已清空")
             except Exception as e:
                 print(f"清空向量存储失败: {e}")
+
+    def delete_by_metadata(self, filter_metadata: Dict[str, Any]) -> int:
+        """根据元数据删除文档
+        
+        Args:
+            filter_metadata: 元数据过滤条件
+        
+        Returns:
+            删除的文档数量
+        """
+        if self.vector_store is None:
+            return 0
+        
+        try:
+            # 获取所有文档
+            all_docs = self.vector_store.docstore._dict.values()
+            # 过滤需要删除的文档
+            docs_to_delete = []
+            for doc in all_docs:
+                match = True
+                for key, value in filter_metadata.items():
+                    if key not in doc.metadata or doc.metadata[key] != value:
+                        match = False
+                        break
+                if match:
+                    docs_to_delete.append(doc)
+            
+            # 删除文档
+            for doc in docs_to_delete:
+                del self.vector_store.docstore._dict[doc.id]
+            
+            # 重新构建向量存储
+            remaining_docs = list(self.vector_store.docstore._dict.values())
+            if remaining_docs:
+                self.vector_store = FAISS.from_documents(remaining_docs, self.embeddings)
+            else:
+                self.vector_store = None
+            
+            # 保存更新后的向量存储
+            self._save_vector_store()
+            
+            return len(docs_to_delete)
+        except Exception as e:
+            print(f"删除文档失败: {e}")
+            return 0

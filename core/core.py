@@ -1,7 +1,7 @@
 # core/core.py
 from langchain_classic.agents import initialize_agent
 from langchain_classic.llms import Ollama
-from core.memory import MemoryManager, ConversationMemoryManager
+from core.memory import MemoryManager, ConversationMemoryManager, LongTermMemoryManager
 from core.agent import ManusAgent  # 导入自定义 Agent
 from core.registry import ToolRegistry  # 导入工具注册表
 from core.multi_agent import MultiAgentOrchestrator  # 导入多Agent协调器
@@ -13,11 +13,12 @@ class ManusCore:
     def __init__(self, model_name: str = None, model_type: str = "ollama"):
         self.doc_memory = MemoryManager()  # 文档记忆
         self.chat_memory = ConversationMemoryManager()  # 对话记忆
+        self.long_term_memory = LongTermMemoryManager()  # 长期记忆
         self.tools = []
         self.agent = None
         self.tool_registry = ToolRegistry()  # 创建工具注册表
         self.rag_manager = RAGManager()  # 初始化RAG管理器
-        
+
         # 使用配置管理器中的模型名称或参数提供的模型名称
         self.model_name = model_name or config_manager.model_name
         self.model_type = model_type  # 添加模型类型
@@ -71,9 +72,18 @@ class ManusCore:
                 role = "用户" if message.type == "human" else "助手"
                 chat_context += f"{role}: {message.content}\n"
             chat_context += "\n"
+        
+        # 获取相关的长期记忆
+        relevant_memories = self.long_term_memory.get_relevant_memories(query, max_results=3)
+        memory_context = ""
+        if relevant_memories:
+            memory_context = "【相关长期记忆】\n"
+            for i, memory in enumerate(relevant_memories, 1):
+                memory_context += f"- 记忆{i}: {memory['content'][:200]}{'...' if len(memory['content']) > 200 else ''}\n"
+            memory_context += "\n"
 
-        # 合并文档上下文和对话上下文
-        full_context = doc_context + chat_context
+        # 合并上下文
+        full_context = doc_context + chat_context + memory_context
         
         # 添加RAG检索的相关知识
         rag_context = self.rag_manager.get_rag_context(query)
@@ -86,6 +96,9 @@ class ManusCore:
 
         # 保存对话历史
         self.chat_memory.save(query, final_answer)
+        
+        # 尝试将重要对话添加到长期记忆
+        self.long_term_memory.add_important_conversation(query, final_answer)
 
         # 返回完整结果，包括思考过程
         return result

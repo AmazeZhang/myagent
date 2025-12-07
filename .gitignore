@@ -2,9 +2,11 @@
 logs/
 .trae/
 models
+data/
 OpenManus
 rag/vector_store
 assets/uploads
+rag/vector_stores/
 
 # IDE 配置
 .idea/

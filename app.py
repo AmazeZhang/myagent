@@ -9,7 +9,7 @@ load_dotenv()
 from core.core import ManusCore
 from tools.document_reader import DocumentReaderTool
 from tools.web_tools_collection import WebToolsCollection
-from tools.rag_tools import RAGQueryTool
+from tools.rag_tools import RAGQueryTool, RAGAddDocumentTool, RAGListStoresTool, RAGCreateStoreTool
 from utils.file_utils import save_upload
 from utils.parser_utils import parse_file, get_preview
 from utils.config_manager import config_manager
@@ -35,7 +35,10 @@ def init_core(model_name=None, model_type="ollama"):
         core = ManusCore(model_name=model_name, model_type=model_type)
 
         # 注册RAG工具
-        core.register_tool(RAGQueryTool)
+        core.register_tool(RAGQueryTool(rag_manager=core.rag_manager))
+        core.register_tool(RAGAddDocumentTool(rag_manager=core.rag_manager))
+        core.register_tool(RAGListStoresTool(rag_manager=core.rag_manager))  # 新增
+        core.register_tool(RAGCreateStoreTool(rag_manager=core.rag_manager))  # 新增
 
         # 注册基础工具
         core.register_tool(DocumentReaderTool(memory=core.doc_memory))
@@ -262,7 +265,9 @@ with st.sidebar:
     # 显示RAG统计信息
     if hasattr(manus, 'rag_manager'):
         rag_stats = manus.rag_manager.get_statistics()
-        st.info(f"📊 当前知识库包含 {rag_stats['document_count']} 个文档块")
+        # 计算所有存储库的文档总数
+        total_documents = sum(store['document_count'] for store in rag_stats['store_statistics'].values())
+        st.info(f"📊 当前知识库包含 {total_documents} 个文档块")
     
     if st.button("🗑️ 清空知识库"):
         if st.warning("确定要清空所有知识库数据吗？"):
